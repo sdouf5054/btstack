@@ -71,6 +71,9 @@
 #include "hci_transport.h"
 #include "hci_transport_usb.h"
 
+// Matches EXIT_DONGLE_OPEN_FAILED in app/bridge_engine.py
+#define EXIT_DONGLE_OPEN_FAILED 10
+
 int btstack_main(int argc, const char * argv[]);
 
 static btstack_packet_callback_registration_t hci_event_callback_registration;
@@ -114,6 +117,11 @@ static void packet_handler (uint8_t packet_type, uint16_t channel, uint8_t *pack
                 default:
                     break;
             }
+            break;
+        case BTSTACK_EVENT_POWERON_FAILED:
+            printf("Cannot open the Bluetooth dongle\n");
+            btstack_stdin_reset();
+            exit(EXIT_DONGLE_OPEN_FAILED);
             break;
         case HCI_EVENT_TRANSPORT_USB_INFO:
         {
@@ -164,6 +172,7 @@ int main(int argc, const char * argv[]){
     hci_dump_windows_fs_open(pklg_path, HCI_DUMP_PACKETLOGGER);
     const hci_dump_t * hci_dump_impl = hci_dump_windows_fs_get_instance();
     hci_dump_init(hci_dump_impl);
+    hci_dump_enable_packet_log(false);  // packets carry the audio stream; log messages are still written
     printf("Packet Log: %s\n", pklg_path);
 
     // init HCI

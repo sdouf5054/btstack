@@ -36,9 +36,9 @@
 #include <fdk-aac/aacdecoder_lib.h>
 #endif
 
-#ifdef HAVE_POSIX_FILE_IO
+// Off by default: records all played audio, about 635 MB per hour at 44.1 kHz stereo
+#ifdef STORE_TO_WAV_FILE
 #include "wav_util.h"
-#define STORE_TO_WAV_FILE
 #endif
 
 // ============================================================================
@@ -260,6 +260,8 @@ static void ipc_init(void) {
     ipc_initialized = true;
 }
 
+static void ipc_send_event_btstack_ready(const char *addr);
+
 static void ipc_accept_clients(void) {
     if (!ipc_initialized || ipc_server_socket == INVALID_SOCKET) return;
 
@@ -281,6 +283,12 @@ static void ipc_accept_clients(void) {
                 ipc_client_sockets[i] = client;
                 ipc_num_clients++;
                 printf("IPC: Client connected (slot %d, total %d)\n", i, ipc_num_clients);
+                // The dongle can be ready before the first client connects
+                if (hci_get_state() == HCI_STATE_WORKING) {
+                    bd_addr_t local_addr;
+                    gap_local_bd_addr(local_addr);
+                    ipc_send_event_btstack_ready(bd_addr_to_str(local_addr));
+                }
                 return;
             }
         }

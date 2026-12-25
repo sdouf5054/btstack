@@ -4,9 +4,12 @@
  * Based on btstack a2dp_sink_demo.c by BlueKitchen GmbH.
  * Modified for bluetooth-media-bridge project:
  *   - TCP IPC server (port 9876) sends JSON events to Python GUI
+ *   - AAC decoding via fdk-aac, next to SBC
+ *   - Auto-reconnect to the last connected device
  *   - Auto metadata request on track change
  *   - Auto cover art download on new image handle
- *   - Command reception from TCP clients (play/pause/next/prev)
+ *   - Command reception from TCP clients (play/pause/stop/next/prev,
+ *     get_metadata, connect, disconnect, set_auto_reconnect, shutdown)
  *
  * Original copyright: BlueKitchen GmbH, non-commercial license.
  */
@@ -793,7 +796,7 @@ static void ipc_poll_timer_handler(btstack_timer_source_t *ts) {
 
 
 // ============================================================================
-// Audio Processing (unchanged from a2dp_sink_demo.c)
+// Audio Processing (based on a2dp_sink_demo.c)
 // ============================================================================
 
 static void playback_handler(int16_t * buffer, uint16_t num_audio_frames, const btstack_audio_context_t * context){
@@ -877,8 +880,7 @@ static int media_processing_init(media_codec_configuration_sbc_t * configuration
     const btstack_audio_sink_t * audio = btstack_audio_sink_get_instance();
     if (audio){
         audio->init(NUM_CHANNELS, configuration->sampling_frequency, &playback_handler);
-        // Start at max volume so audio plays immediately.
-        // AVRCP will sync the correct level once it connects.
+        // Full volume: the source device controls the level, Absolute Volume is disabled
         audio->set_volume(127);
     }
     audio_stream_started = 0;
@@ -986,8 +988,7 @@ static int media_processing_init_aac(uint32_t sample_rate, uint8_t num_channels)
     const btstack_audio_sink_t * audio_out = btstack_audio_sink_get_instance();
     if (audio_out) {
         audio_out->init(NUM_CHANNELS, sample_rate, &playback_handler);
-        // Start at max volume so audio plays immediately.
-        // AVRCP will sync the correct level once it connects.
+        // Full volume: the source device controls the level, Absolute Volume is disabled
         audio_out->set_volume(127);
     }
 
@@ -1009,7 +1010,7 @@ static void dump_sbc_configuration(media_codec_configuration_sbc_t * configurati
 
 
 // ============================================================================
-// Media Data Handling (unchanged from a2dp_sink_demo.c)
+// Media Data Handling (based on a2dp_sink_demo.c)
 // ============================================================================
 
 static int read_media_data_header(uint8_t *packet, int size, int *offset, avdtp_media_packet_header_t *media_header){
@@ -1419,7 +1420,6 @@ static void avrcp_packet_handler(uint8_t packet_type, uint16_t channel, uint8_t 
 
             // NOTE: VOLUME_CHANGED event registration DISABLED to test if
             // iPhone sends full-scale PCM when it thinks Sink can't control volume.
-            // avrcp_target_support_event(connection->avrcp_cid, AVRCP_NOTIFICATION_EVENT_VOLUME_CHANGED);
             avrcp_target_support_event(connection->avrcp_cid, AVRCP_NOTIFICATION_EVENT_BATT_STATUS_CHANGED);
             avrcp_target_battery_status_changed(connection->avrcp_cid, battery_status);
             avrcp_controller_get_supported_events(connection->avrcp_cid);
